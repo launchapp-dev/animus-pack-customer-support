@@ -1,0 +1,53 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Validate workflow YAML
+        run: |
+          python3 - <<'PY'
+          import sys, glob, yaml
+          failed = False
+          for path in glob.glob("workflows/*.yaml") + glob.glob("workflows/*.yml"):
+              try:
+                  with open(path) as f:
+                      yaml.safe_load(f)
+                  print(f"ok   {path}")
+              except Exception as e:
+                  print(f"fail {path}: {e}")
+                  failed = True
+          sys.exit(1 if failed else 0)
+          PY
+
+      - name: Validate pack.toml
+        run: |
+          python3 - <<'PY'
+          import sys, tomllib
+          with open("pack.toml", "rb") as f:
+              data = tomllib.load(f)
+          required = ["schema", "id", "version", "kind", "title"]
+          missing = [k for k in required if k not in data]
+          if missing:
+              print(f"pack.toml missing required keys: {missing}")
+              sys.exit(1)
+          if data["schema"] != "animus.pack.v1":
+              print(f"unexpected schema: {data['schema']}")
+              sys.exit(1)
+          print(f"ok   pack.toml ({data['id']} @ {data['version']})")
+          PY
